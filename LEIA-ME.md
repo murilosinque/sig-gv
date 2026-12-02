@@ -1,5 +1,7 @@
 # SIG-GV — fontes orbitais, publicação e limites
 
+> **Atualização de 02/12/2026:** a pedido do CBMPR, o app agora só exibe camadas com até 1 hora de atraso. Ficaram o **mapa de ruas (OpenStreetMap)** e o **GOES-East**, atualizado a cada 10 min e mostrado semitransparente sobre o mapa. A resolução do GOES é de 0,5–2 km, então ele serve só para nuvens e condições gerais. As camadas Esri, Sentinel-2, Sentinel-1, Landsat, MODIS/VIIRS e Sentinel Hub foram retiradas. A tabela abaixo fica como registro da pesquisa.
+
 ## 1. Fontes orbitais avaliadas (litoral do Paraná)
 
 | Fonte | Resolução | Revisita | Acesso no app | Chave? | Uso para correntes de retorno |

@@ -164,7 +164,7 @@ const ESRI_META_DIR='https://metadata.maptiles.arcgis.com/arcgis/rest/services/?
 const ESRI_META_FALLBACK='World_Imagery_Metadata_2026_r11';
 const GIBS='https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
 const SH_WMS='https://sh.dataspace.copernicus.eu/ogc/wms/';
-const STALE_H=24; // acima disso a imagem é considerada desatualizada para condição do mar
+const STALE_H=1; // regra do CBMPR: imagem com mais de 1 h de atraso não interessa
 
 const BEACHES=[
  {id:'caioba',n:'Caiobá',m:'Matinhos',c:[-48.5418,-25.8498],z:16},
@@ -197,13 +197,13 @@ const LAYERS=[
  {id:'viirs',n:'VIIRS NOAA-20 diário',s:'NASA GIBS / Worldview',res:'375 m (contexto regional, nuvens)',rev:'Diário, quase tempo real',sw:'linear-gradient(135deg,#ddd,#5b8db8 60%,#203f60)',kind:'gibs',layer:'VIIRS_NOAA20_CorrectedReflectance_TrueColor',tms:'GoogleMapsCompatible_Level9',ext:'jpg',maxz:9},
  {id:'goes',n:'GOES-East (GOES-19) a cada 10 min',s:'NOAA GOES-East ABI via NASA GIBS',res:'0,5–2 km (só nuvens e condições gerais)',rev:'≈10 min; atualização automática no app',sw:'linear-gradient(135deg,#0d1b2a,#5d7fa3 50%,#f4f4f4)',kind:'goes'},
  {id:'sh',n:'Copernicus Sentinel Hub (WMS)',s:'Copernicus Data Space Ecosystem',res:'10 m (Sentinel-2)',rev:'≈5 dias',sw:'linear-gradient(135deg,#003247,#0a7ea4 50%,#f2c14e)',kind:'sh'},
- {id:'osm',n:'Mapa convencional',s:'OpenStreetMap',res:'Vetorial rasterizado',rev:'Contínua (colaborativa)',sw:'linear-gradient(135deg,#f2efe9,#aad3df 60%,#c8e6a0)',kind:'osm'}
-];
+ {id:'osm',n:'Mapa de ruas (sem satélite)',s:'OpenStreetMap',res:'Vetorial rasterizado',rev:'Contínua (colaborativa)',sw:'linear-gradient(135deg,#f2efe9,#aad3df 60%,#c8e6a0)',kind:'osm'}
+].filter(l=>l.id==='goes'||l.id==='osm'); // camadas com mais de 1 h de atraso removidas a pedido do CBMPR
 
 /* ===================== ESTADO ===================== */
-const S={layer:'esri',scenes:{},sel:{},renderOpts:{},meta:null,metaAt:null,gps:null,gpsErr:null,gpsSim:false,heading:null,headingSrc:null,compass:null,follow:true,navTarget:null,arrived:false,beach:'caioba',panel:null,lastFix:null,tileOk:0,tileErr:0,shId:'',shLayer:'TRUE-COLOR'};
+const S={layer:'goes',scenes:{},sel:{},renderOpts:{},meta:null,metaAt:null,gps:null,gpsErr:null,gpsSim:false,heading:null,headingSrc:null,compass:null,follow:true,navTarget:null,arrived:false,beach:'caioba',panel:null,lastFix:null,tileOk:0,tileErr:0,shId:'',shLayer:'TRUE-COLOR'};
 const LS={get(k,d){try{const v=localStorage.getItem('siggv.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('siggv.'+k,JSON.stringify(v))}catch(e){}}};
-S.shId=LS.get('shId','');S.shLayer=LS.get('shLayer','TRUE-COLOR');
+S.shId='';S.shLayer=LS.get('shLayer','TRUE-COLOR');
 let records=LS.get('records',[]);
 
 const $=s=>document.querySelector(s);
@@ -227,15 +227,13 @@ if(!window.maplibregl){$('#envNote').hidden=false;$('#envNote').innerHTML='<b>Bi
 const start=BEACHES[0];
 const map=new maplibregl.Map({container:'map',center:start.c,zoom:start.z,attributionControl:false,maxPitch:60,
  style:{version:8,sources:{
-  esri:{type:'raster',tiles:[ESRI_TILES],tileSize:256,maxzoom:19},
   osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}},
   layers:[{id:'bg',type:'background',paint:{'background-color':'#18324f'}},
-   {id:'esri',type:'raster',source:'esri',layout:{visibility:'visible'}},
-   {id:'osm',type:'raster',source:'osm',layout:{visibility:'none'}}]}});
+   {id:'osm',type:'raster',source:'osm'}]}});
 window.__map=map;
 
-function probeTiles(){return new Promise(res=>{const im=new Image();const t=setTimeout(()=>res(false),9000);im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src=ESRI_TILES.replace('{z}/{y}/{x}','1/1/0')+'?probe='+Date.now()})}
-async function checkEnv(){if(!(await probeTiles())){const n=$('#envNote');n.hidden=false;n.innerHTML='<b>Mapa de satélite inacessível neste ambiente</b>Esta pré-visualização bloqueia acesso a servidores externos de imagens e ao GPS. Abra o arquivo SIG-GV publicado em um endereço HTTPS (veja Coordenadas → Sobre) para usar mapas reais e GPS. Para testar a navegação aqui, use <i>Simular GPS</i> em Coordenadas.<br><small>(toque para fechar)</small>'}}
+function probeTiles(){return new Promise(res=>{const im=new Image();const t=setTimeout(()=>res(false),9000);im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src='https://tile.openstreetmap.org/1/1/0.png'})}
+async function checkEnv(){if(!(await probeTiles())){const n=$('#envNote');n.hidden=false;n.innerHTML='<b>Mapas inacessíveis neste ambiente</b>Esta pré-visualização bloqueia acesso a servidores externos de imagens e ao GPS. Abra o arquivo SIG-GV publicado em um endereço HTTPS (veja Coordenadas → Sobre) para usar mapas reais e GPS. Para testar a navegação aqui, use <i>Simular GPS</i> em Coordenadas.<br><small>(toque para fechar)</small>'}}
 $('#envNote').onclick=()=>$('#envNote').hidden=true;
 
 map.on('load',()=>{
@@ -250,8 +248,7 @@ map.on('load',()=>{
  map.addLayer({id:'route-c',type:'line',source:'route',paint:{'line-color':'#fff','line-width':9}});
  map.addLayer({id:'route',type:'line',source:'route',paint:{'line-color':'#1a73e8','line-width':5,'line-dasharray':[1.6,1.2]}});
  addFlags();
- setLayer(LS.get('layer','esri'),true);
- loadEsriMeta();
+ {const sv=LS.get('layer','goes');setLayer(LAYERS.some(l=>l.id===sv)?sv:'goes',true)}
  checkEnv();
 });
 function ripGeo(){return{type:'FeatureCollection',features:DEMO.map(d=>({type:'Feature',properties:{id:d.id,risk:d.risk},geometry:{type:'Polygon',coordinates:[ellipse(d.rip,22,70,30)]}}))}}
@@ -263,12 +260,10 @@ function addFlags(){DEMO.forEach(d=>{const el=document.createElement('div');el.c
 function refreshFlag(id){const el=flagMk[id]&&flagMk[id].getElement();if(el)el.classList.toggle('done',!!statusOf(id))}
 
 /* ===================== CAMADAS ===================== */
-function attr(){const L=LAYERS.find(l=>l.id===S.layer);const base={esri:'Imagens © Esri, Maxar, Earthstar Geographics e colaboradores',osm:'© colaboradores do OpenStreetMap',s2:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',s1:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',ls:'Landsat: cortesia USGS · Microsoft Planetary Computer',modis:'NASA GIBS / EOSDIS',goes:'NOAA GOES-East via NASA GIBS / EOSDIS',viirs:'NASA GIBS / EOSDIS',sh:'Contém dados Copernicus Sentinel modificados · CDSE'}[L.id];$('#attr').textContent=base+(L.id!=='esri'&&L.id!=='osm'?' · fundo © Esri':'')}
+function attr(){const L=LAYERS.find(l=>l.id===S.layer);const base={esri:'Imagens © Esri, Maxar, Earthstar Geographics e colaboradores',osm:'© colaboradores do OpenStreetMap',s2:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',s1:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',ls:'Landsat: cortesia USGS · Microsoft Planetary Computer',modis:'NASA GIBS / EOSDIS',goes:'NOAA GOES-East via NASA GIBS / EOSDIS',viirs:'NASA GIBS / EOSDIS',sh:'Contém dados Copernicus Sentinel modificados · CDSE'}[L.id];$('#attr').textContent=base+(L.id!=='osm'?' · ruas © colaboradores do OpenStreetMap':'')}
 function removeDyn(){if(map.getLayer('dyn'))map.removeLayer('dyn');if(map.getSource('dyn'))map.removeSource('dyn')}
-function addDyn(tiles,opt={}){removeDyn();map.addSource('dyn',{type:'raster',tiles:[tiles],tileSize:opt.ts||256,maxzoom:opt.maxz||19,minzoom:opt.minz||0,...(opt.bounds?{bounds:opt.bounds}:{})});map.addLayer({id:'dyn',type:'raster',source:'dyn',paint:{'raster-fade-duration':150}},'acc-f')}
+function addDyn(tiles,opt={}){removeDyn();map.addSource('dyn',{type:'raster',tiles:[tiles],tileSize:opt.ts||256,maxzoom:opt.maxz||19,minzoom:opt.minz||0,...(opt.bounds?{bounds:opt.bounds}:{})});map.addLayer({id:'dyn',type:'raster',source:'dyn',paint:{'raster-fade-duration':150,'raster-opacity':opt.op??1}},'acc-f')}
 async function setLayer(id,silent){S.layer=id;LS.set('layer',id);clearInterval(goesT);if(id==='goes')goesT=setInterval(async()=>{await goesLoad(true);if(S.layer==='goes'){goesShow();if(S.panel==='image')renderPanel()}},600000);const L=LAYERS.find(l=>l.id===id);
- map.setLayoutProperty('osm','visibility',id==='osm'?'visible':'none');
- map.setLayoutProperty('esri','visibility',id==='osm'?'none':'visible');
  removeDyn();attr();
  if(L.kind==='stac'){await loadScenes(L);const sc=S.sel[L.id];if(sc)await showScene(L,sc)}
  else if(L.kind==='gibs'){const d=gibsDate();addDyn(`${GIBS}/${L.layer}/default/${d}/${L.tms}/{z}/{y}/{x}.${L.ext}`,{maxz:L.maxz})}
@@ -318,7 +313,7 @@ async function goesLoad(force){if(S.goes&&S.goes.ok&&!force)return;
   S.goes={ok:true,id:sel.id,tms,url,maxz,dt:new Date(tEnd),at:new Date()};
  }catch(e){S.goes={ok:false,err:e.message,at:new Date()}}
  updateImgChip()}
-function goesShow(){if(S.goes&&S.goes.ok)addDyn(S.goes.url,{maxz:S.goes.maxz});else removeDyn();updateImgChip()}
+function goesShow(){if(S.goes&&S.goes.ok)addDyn(S.goes.url,{maxz:S.goes.maxz,op:.6});else removeDyn();updateImgChip()}
 
 /* Esri: data de aquisição do mosaico no ponto central (metadados oficiais) */
 let esriSvc=null,esriT=0;
@@ -475,16 +470,9 @@ function recForm(id,type){setSheet(type==='inst'?'Registrar bandeira instalada':
  $('#rSave').onclick=()=>{records.push({point:id,type,t:Date.now(),pos:S.gps?[S.gps.lat,S.gps.lon]:null,acc:S.gps?Math.round(S.gps.acc):null,sim:!!(S.gps&&S.gps.sim),obs:$('#rObs').value.slice(0,500),img:(()=>{const o=imgInfo();return o.L.n+' '+(o.dt?o.dt.toISOString():'sem data')})()});LS.set('records',records);refreshFlag(id);if(S.navTarget)S.navTarget=null,map.getSource('route').setData({type:'FeatureCollection',features:[]}),map.easeTo({pitch:0,padding:{top:0,bottom:0,left:0,right:0}});openPanel('history')}}
 
 function renderLayers(){setSheet('Camadas cartográficas',`<div class="lay">${LAYERS.map(l=>`<button data-l="${l.id}" class="${S.layer===l.id?'sel':''}"><span class="sw" style="background:${l.sw}"></span><span><b>${esc(l.n)}</b><small>${esc(l.res)} · ${esc(l.rev)}</small></span><span>${S.layer===l.id?'✓':''}</span></button>`).join('')}</div>
- <div class="sec">Copernicus Sentinel Hub (opcional)</div>
- <p class="note">Crie uma conta gratuita em dataspace.copernicus.eu, abra o Sentinel Hub Dashboard → Configuration Utility, copie o <i>Instance ID</i> e o nome da camada (ex.: TRUE-COLOR).</p>
- <div class="field"><label for="shId">Instance ID</label><input id="shId" value="${esc(S.shId)}" autocomplete="off" spellcheck="false"></div>
- <div class="field"><label for="shLayer">Nome da camada</label><input id="shLayer" value="${esc(S.shLayer)}" spellcheck="false"></div>
- <button class="btn ghost" id="shSave">Salvar e usar Sentinel Hub</button>
- <div class="sec">Data dos produtos diários NASA</div>
- <div class="field"><label for="gDate">Dia (UTC)</label><input type="date" id="gDate" value="${gibsDate()}"></div>`);
+ <p class="note">Só ficam camadas com atraso de até 1 hora. O GOES (0,5–2 km) aparece semitransparente sobre o mapa de ruas e serve apenas para nuvens e condições gerais. Imagens de alta resolução (Sentinel-2, Landsat, Esri) foram retiradas porque chegam com dias ou meses de atraso.</p>`);
  document.querySelectorAll('.lay button').forEach(b=>b.onclick=()=>setLayer(b.dataset.l));
- $('#shSave').onclick=()=>{S.shId=$('#shId').value.trim();S.shLayer=$('#shLayer').value.trim()||'TRUE-COLOR';LS.set('shId',S.shId);LS.set('shLayer',S.shLayer);setLayer('sh')};
- $('#gDate').onchange=e=>{LS.set('gibsDate',e.target.value||null);if(['modis','viirs'].includes(S.layer))setLayer(S.layer)}}
+}
 
 function renderImage(){const o=imgInfo();const q=quality(o);const L=o.L;const k=L.id+':'+S.beach;const st=S.scenes[k];
  const stale=!o.dt||o.age>STALE_H;
@@ -530,7 +518,7 @@ function renderMore(){const c=map.getCenter();
  <div class="row2"><button class="btn ghost" id="gRe">Reiniciar GPS</button><button class="btn ghost" id="gCmp">Ativar bússola</button></div>
  <button class="btn ${S.gpsSim?'red':'ghost'}" id="gSim">${S.gpsSim?'Desligar GPS SIMULADO':'Simular GPS (demonstração)'}</button>
  <div class="sec">Sobre o SIG-GV</div>
- <p class="note">Protótipo funcional. Os pontos de corrente de retorno são <b>DEMONSTRAÇÃO — DADO SIMULADO</b>: ainda não há modelo de IA treinado e validado. Classificação em 4 níveis: suscetibilidade histórica → indício visual orbital → risco estimado → confirmação presencial (só o guarda-vidas confirma). Imagens: Esri World Imagery (alta resolução, data por metadado), Sentinel-2/Sentinel-1/Landsat via Microsoft Planetary Computer (STAC, sem chave), NASA GIBS (MODIS/VIIRS diário e GOES-East a cada 10 min, só nuvens), Copernicus Sentinel Hub (requer Instance ID gratuito).</p>`);
+ <p class="note">Protótipo funcional. Os pontos de corrente de retorno são <b>DEMONSTRAÇÃO — DADO SIMULADO</b>: ainda não há modelo de IA treinado e validado. Classificação em 4 níveis: suscetibilidade histórica → indício visual orbital → risco estimado → confirmação presencial (só o guarda-vidas confirma). Camadas: mapa de ruas OpenStreetMap e GOES-East (NOAA, via NASA GIBS), atualizado a cada 10 min, com 0,5–2 km de resolução: mostra só nuvens e condições gerais. Camadas com mais de 1 h de atraso foram removidas.</p>`);
  $('#cGo').onclick=()=>{const m=$('#cq').value.replace(/;/g,',').match(/(-?\d+(?:[.,]\d+)?)\s*[, ]\s*(-?\d+(?:[.,]\d+)?)/);if(!m){$('#cMsg').textContent='Formato: -25.8498, -48.5418';return}const lat=+m[1].replace(',','.'),lon=+m[2].replace(',','.');if(Math.abs(lat)>90||Math.abs(lon)>180){$('#cMsg').textContent='Coordenada fora do intervalo.';return}S.follow=false;dropPin([lon,lat]);map.flyTo({center:[lon,lat],zoom:17});$('#cMsg').textContent='Marcado: '+fmtLL(lat,lon)};
  $('#gRe').onclick=()=>{try{if(watchId!=null)navigator.geolocation.clearWatch(watchId)}catch(e){}S.gpsErr=null;gpsStart();compassStart();gpsChip()};
  $('#gCmp').onclick=()=>{compassStart();$('#cMsg').textContent='Bússola solicitada. Gire o aparelho em “8” se a direção parecer errada.'};
