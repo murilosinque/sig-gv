@@ -1,6 +1,6 @@
 # SIG-GV — fontes orbitais, publicação e limites
 
-> **Atualização de 02/12/2026:** a pedido do CBMPR, o app agora só exibe camadas com até 1 hora de atraso. Ficaram o **mapa de ruas (OpenStreetMap)** e o **GOES-East**, atualizado a cada 10 min e mostrado semitransparente sobre o mapa. A resolução do GOES é de 0,5–2 km, então ele serve só para nuvens e condições gerais. As camadas Esri, Sentinel-2, Sentinel-1, Landsat, MODIS/VIIRS e Sentinel Hub foram retiradas. A tabela abaixo fica como registro da pesquisa.
+> **Atualização de 02/12/2026:** o app abre com o **GOES-East**, atualizado a cada 10 min e mostrado semitransparente sobre o mapa de ruas (OpenStreetMap). A resolução do GOES é de 0,5–2 km, então ele serve só para nuvens e condições gerais. Como opção, há duas imagens reais da praia: **Satélite alta resolução (Esri)**, com meses de atraso, e **Sentinel-2** (10 m), com dias de atraso. Qualquer imagem com mais de 1 h de atraso aparece com o aviso de IMAGEM ORBITAL DESATUALIZADA. Sentinel-1, Landsat, MODIS/VIIRS e Sentinel Hub foram retirados.
 
 ## 1. Fontes orbitais avaliadas (litoral do Paraná)
 
