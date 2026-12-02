@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head><body>
+<title>SIG-GV</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#0b2545">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: ferramenta operacional de campo, lida sob sol forte
+   IDEA aplicativo de navegação (tipo Uber/Maps) com a disciplina de uma carta náutica: tudo que é dado tem data e fonte
+   PICTURE o próprio mapa em tela cheia, bolinha azul com cone, bandeiras pretas e zonas de risco
+   COLOUR azul-marinho #0b2545, branco, azul GPS #1a73e8, preto bandeira, vermelho #d7263d, âmbar #f5a623
+   TYPE Barlow Semi Condensed (sinalização) + Inter (texto)
+   LAYOUT mapa 100%; barra superior fina; FABs à direita; folha inferior única; nav inferior com 5 itens */
+:root{color-scheme:light;--navy:#0b2545;--navy2:#13315c;--gps:#1a73e8;--red:#d7263d;--amber:#f5a623;--orange:#f06d1a;--ok:#1e9e5a;--ink:#0d1b2a;--mut:#4a5868;--sheet:#ffffff;--line:#d9e0e8;--bg:#0b2545}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select{font:16px Inter,system-ui,sans-serif}
+#map{position:absolute;inset:0;background:#18324f}
+.maplibregl-map{overflow:hidden;position:relative;-webkit-tap-highlight-color:transparent}
+.maplibregl-canvas-container{width:100%;height:100%}
+.maplibregl-canvas{position:absolute;left:0;top:0}
+.maplibregl-canvas-container.maplibregl-interactive{cursor:grab}
+.maplibregl-marker{position:absolute;top:0;left:0;will-change:transform}
+.maplibregl-ctrl-top-left,.maplibregl-ctrl-top-right,.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none}
+/* barra superior */
+#top{position:absolute;left:0;right:0;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:10px;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.brand{display:flex;align-items:center;gap:8px;flex:none}
+.brand b{font:700 22px/1 "Barlow Semi Condensed",Inter,sans-serif;letter-spacing:.01em}
+.brand small{display:block;font-size:11px;opacity:.75;line-height:1.1}
+.chips{display:flex;gap:6px;margin-left:auto;flex-wrap:nowrap;overflow:hidden}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.12);font-size:13px;font-weight:600;white-space:nowrap;color:#fff}
+.chip i{width:9px;height:9px;border-radius:50%;background:#8a97a6;flex:none}
+.chip.ok i{background:#3ddc84}.chip.warn i{background:var(--amber)}.chip.bad i{background:var(--red)}
+#warn{position:absolute;left:0;right:0;z-index:19;background:var(--red);color:#fff;font:700 12.5px/1.25 Inter,sans-serif;padding:6px max(12px,env(safe-area-inset-left,0px));text-align:center;letter-spacing:.01em}
+#warn.amber{background:var(--amber);color:#1b1300}
+#demoTag{position:absolute;left:max(10px,env(safe-area-inset-left,0px));z-index:15;background:repeating-linear-gradient(135deg,#ffd400 0 12px,#111 12px 24px);padding:3px;border-radius:8px;max-width:calc(100% - 90px)}
+#demoTag span{display:block;background:#ffd400;color:#111;font:700 11.5px/1.25 Inter,sans-serif;padding:4px 8px;border-radius:5px}
+#envNote{position:absolute;left:16px;right:16px;margin:0 auto;top:40%;z-index:14;max-width:420px;cursor:pointer;background:rgba(11,37,69,.95);color:#fff;padding:14px 16px;border-radius:14px;font-size:14px}
+#envNote b{display:block;font-size:15px;margin-bottom:4px}
+/* FABs */
+#fabs{position:absolute;right:max(12px,env(safe-area-inset-right,0px));z-index:15;display:flex;flex-direction:column;gap:10px}
+.fab{width:52px;height:52px;border-radius:50%;background:#fff;color:var(--navy);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.fab.on{background:var(--gps);color:#fff}
+.fab svg{width:26px;height:26px}
+#compassN{transition:transform .2s}
+/* nav inferior */
+#nav{position:absolute;left:0;right:0;bottom:0;z-index:25;background:var(--navy);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:4px max(6px,env(safe-area-inset-left,0px)) calc(env(safe-area-inset-bottom,0px) + 4px)}
+#nav button{color:#c8d3e0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11.5px;font-weight:600;border-radius:10px;min-height:52px}
+#nav button svg{width:24px;height:24px}
+#nav button.act{color:#fff;background:rgba(255,255,255,.12)}
+/* folha inferior */
+#sheet{position:absolute;left:0;right:0;bottom:64px;z-index:22;background:var(--sheet);border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.3);max-height:62%;display:flex;flex-direction:column;transform:translateY(110%);transition:transform .22s ease}
+#sheet.open{transform:none}
+@media(min-width:760px){#sheet{left:auto;right:84px;width:420px;border-radius:18px;max-height:calc(100% - 190px)}}
+.grab{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 6px;border-bottom:1px solid var(--line)}
+.grab h2{margin:0;font:700 21px/1.1 "Barlow Semi Condensed",Inter,sans-serif;color:var(--navy)}
+.x{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#eef2f6;color:var(--navy);font-size:22px;line-height:1}
+#sbody{overflow:auto;padding:12px 16px 18px;-webkit-overflow-scrolling:touch}
+.demo{background:#ffd400;color:#111;border:2px solid #111;border-radius:8px;padding:6px 8px;font:700 12.5px/1.3 Inter,sans-serif;margin-bottom:10px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:8px 0;font-size:14px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:12px;background:var(--navy);color:#fff;font:700 17px/1 "Barlow Semi Condensed",Inter,sans-serif;letter-spacing:.03em;margin-top:10px}
+.btn.go{background:var(--gps)}.btn.red{background:var(--red)}.btn.ok{background:var(--ok)}.btn.ghost{background:#eef2f6;color:var(--navy)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lvl{display:grid;gap:6px;margin:10px 0}
+.lvl div{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13.5px;padding:7px 9px;border-radius:9px;background:#f3f6f9}
+.lvl em{font-style:normal;font-weight:700;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:12px}
+.lvl strong{white-space:nowrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700}
+.t-red{background:#fde3e6;color:#a3122a}.t-amb{background:#fff1d6;color:#8a5600}.t-grn{background:#dcf5e7;color:#11693b}.t-gry{background:#e8edf2;color:#3b4a5a}
+.lay{display:grid;gap:8px}
+.lay button{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:10px;border:2px solid var(--line);border-radius:12px;min-height:60px}
+.lay button.sel{border-color:var(--gps);background:#eaf2fe}
+.lay .sw{width:40px;height:40px;border-radius:8px}
+.lay b{display:block;font-size:14.5px}.lay small{color:var(--mut);font-size:12.5px;display:block}
+.sec{font:700 15px/1.2 "Barlow Semi Condensed",Inter,sans-serif;color:var(--navy);margin:16px 0 6px;letter-spacing:.02em}
+.scn{display:grid;gap:6px}
+.scn button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;padding:9px 10px;border-radius:10px;background:#f3f6f9;font-size:13.5px}
+.scn button.sel{outline:2px solid var(--gps);background:#eaf2fe}
+.note{font-size:13px;color:var(--mut)}
+.beaches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.beaches button{padding:12px;border-radius:12px;background:#f3f6f9;text-align:left;font-weight:600;min-height:56px}
+.beaches button small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.field{display:grid;gap:4px;margin:8px 0}
+.field label{font-size:13px;color:var(--mut);font-weight:600}
+.field input,.field select,textarea{border:1.5px solid #b8c4d1;border-radius:10px;padding:11px 12px;width:100%;font:16px Inter,sans-serif}
+.rec{border-left:4px solid var(--navy);padding:8px 10px;background:#f3f6f9;border-radius:8px;margin-bottom:8px;font-size:13.5px}
+.rec.inst{border-color:#111}.rec.nc{border-color:var(--ok)}
+.qual{height:10px;border-radius:5px;background:#e3e8ee;overflow:hidden;margin:4px 0 2px}
+.qual i{display:block;height:100%}
+.big{font:700 44px/1 "Barlow Semi Condensed",Inter,sans-serif;color:var(--navy);white-space:nowrap}
+.navgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.arrow{width:74px;height:74px;border-radius:50%;background:var(--navy);display:grid;place-items:center}
+.arrow svg{width:46px;height:46px;transition:transform .3s}
+.arrive{background:var(--ok);color:#fff;border-radius:12px;padding:10px 12px;font-weight:700;margin-top:10px}
+#attr{position:absolute;right:max(8px,env(safe-area-inset-right,0px));z-index:12;font-size:10.5px;color:#fff;background:rgba(11,37,69,.72);padding:2px 6px;border-radius:6px;max-width:70%;text-align:right}
+#coord{position:absolute;left:max(10px,env(safe-area-inset-left,0px));z-index:12;font:600 12px/1.2 ui-monospace,Menlo,monospace;color:#fff;background:rgba(11,37,69,.8);padding:5px 8px;border-radius:7px}
+/* marcadores */
+.me{width:26px;height:26px;position:relative}
+.me .cone{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;background:conic-gradient(from -28deg,rgba(26,115,232,.55),rgba(26,115,232,0) 56deg,transparent 0);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 0 58px,transparent 60px);mask:radial-gradient(circle,#000 0 58px,transparent 60px);opacity:0;transition:opacity .4s}
+.me.hd .cone{opacity:1}
+.me .dot{position:absolute;inset:3px;border-radius:50%;background:var(--gps);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}
+.me.stale .dot{background:#8a97a6}
+.flag{width:44px;height:52px;cursor:pointer;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.flag .lbl{position:absolute;left:30px;top:2px;background:#ffd400;color:#111;font:800 9.5px/1 Inter,sans-serif;padding:2px 4px;border-radius:3px;border:1px solid #111}
+.flag.done{opacity:.55}
+.pin{width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid var(--red)}
+@media(max-width:430px){.brand small{display:none}.brand svg{display:none}.chip{padding:6px 8px;font-size:12px}.chips{gap:4px}}
+@media(prefers-reduced-motion:reduce){#sheet,.arrow svg{transition:none}}
+</style>
+
+<div id="map" aria-label="Mapa"></div>
+
+<header id="top">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#fff"/><path d="M10 7v17" stroke="#0b2545" stroke-width="2.4" stroke-linecap="round"/><path d="M11 8h11l-3 4 3 4H11z" fill="#111"/></svg>
+    <div><b>SIG-GV</b><small>CBMPR · Guarda-vidas</small></div>
+  </div>
+  <div class="chips">
+    <button class="chip" id="chipImg" title="Imagem orbital"><i></i><span>Imagem…</span></button>
+    <button class="chip" id="chipGps" title="Estado do GPS"><i></i><span>GPS…</span></button>
+  </div>
+</header>
+<div id="warn" hidden></div>
+<div id="demoTag"><span>DEMONSTRAÇÃO — DADO SIMULADO — NÃO UTILIZAR OPERACIONALMENTE</span></div>
+<div id="envNote" hidden></div>
+
+<div id="fabs">
+  <button class="fab" id="fabNorth" title="Apontar para o norte" aria-label="Norte"><svg id="compassN" viewBox="0 0 24 24"><path d="M12 2l4 10h-8z" fill="#d7263d"/><path d="M12 22l-4-10h8z" fill="#0b2545"/></svg></button>
+  <button class="fab" id="fabLoc" title="Centralizar na minha posição" aria-label="Centralizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/><circle cx="12" cy="12" r="8"/></svg></button>
+</div>
+
+<div id="coord">—</div>
+<div id="attr"></div>
+
+<section id="sheet" aria-live="polite">
+  <div class="grab"><h2 id="stitle">—</h2><button class="x" id="sclose" aria-label="Fechar">×</button></div>
+  <div id="sbody"></div>
+</section>
+
+<nav id="nav">
+  <button data-p="beaches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18c3 0 3-2 6-2s3 2 6 2 3-2 6-2M2 22c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/><path d="M12 3v10M12 4h7l-2 3 2 3h-7" fill="currentColor"/></svg>Praias</button>
+  <button data-p="layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 5-10 5L2 8z"/><path d="M2 13l10 5 10-5M2 17l10 5 10-5" opacity=".7"/></svg>Camadas</button>
+  <button data-p="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="6" height="6" transform="rotate(45 12 12)"/><path d="M3 9l4 4M17 11l4 4M5 5l2 2M17 17l2 2"/></svg>Imagem</button>
+  <button data-p="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4v16h16"/><path d="M8 14l3-3 3 2 5-6"/></svg>Registros</button>
+  <button data-p="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 22s7-6.5 7-12a7 7 0 10-14 0c0 5.5 7 12 7 12z"/></svg>Coordenadas</button>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js"></script>
+<script>
+(()=>{
+/* ===================== CONFIGURAÇÃO ===================== */
+const TZ='America/Sao_Paulo';
+const PC_STAC='https://planetarycomputer.microsoft.com/api/stac/v1/search';
+const PC_DATA='https://planetarycomputer.microsoft.com/api/data/v1';
+const ES_STAC='https://earth-search.aws.element84.com/v1/search';
+const ESRI_TILES='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_META_DIR='https://metadata.maptiles.arcgis.com/arcgis/rest/services/?f=json';
+const ESRI_META_FALLBACK='World_Imagery_Metadata_2026_r11';
+const GIBS='https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+const SH_WMS='https://sh.dataspace.copernicus.eu/ogc/wms/';
+const STALE_H=24; // acima disso a imagem é considerada desatualizada para condição do mar
+
+const BEACHES=[
+ {id:'caioba',n:'Caiobá',m:'Matinhos',c:[-48.5418,-25.8498],z:16},
+ {id:'matinhos',n:'Matinhos (Centro)',m:'Matinhos',c:[-48.5318,-25.8185],z:16},
+ {id:'guaratuba',n:'Guaratuba',m:'Guaratuba',c:[-48.5690,-25.8835],z:15.5},
+ {id:'leste',n:'Praia de Leste',m:'Pontal do Paraná',c:[-48.4720,-25.6955],z:16},
+ {id:'ipanema',n:'Ipanema',m:'Pontal do Paraná',c:[-48.4350,-25.6555],z:16},
+ {id:'shangrila',n:'Shangri-lá',m:'Pontal do Paraná',c:[-48.4105,-25.6255],z:16},
+ {id:'pontal',n:'Pontal do Sul',m:'Pontal do Paraná',c:[-48.3560,-25.5830],z:15.5}
+];
+/* Pontos DEMONSTRATIVOS. Coordenadas aproximadas, escolhidas manualmente. NÃO são detecções. */
+const DEMO=[
+ {id:'DEMO-CAI-01',b:'caioba',flag:[-48.5426,-25.8478],rip:[-48.5410,-25.8484],hist:'Alta',vis:'Simulado: interrupção da arrebentação (~40 m)',risk:'Alto',conf:.62,why:'Exemplo didático: faixa sem quebra de onda entre duas zonas de espuma, água mais escura e pluma de sedimento para fora.'},
+ {id:'DEMO-CAI-02',b:'caioba',flag:[-48.5404,-25.8528],rip:[-48.5389,-25.8533],hist:'Média',vis:'Simulado: canal entre bancos de areia',risk:'Moderado',conf:.48,why:'Exemplo didático: depressão alongada perpendicular à praia, textura lisa da superfície.'},
+ {id:'DEMO-MAT-01',b:'matinhos',flag:[-48.5326,-25.8170],rip:[-48.5310,-25.8175],hist:'Alta',vis:'Simulado: diferença de cor da água',risk:'Alto',conf:.57,why:'Exemplo didático: mancha de água turva avançando além da arrebentação.'},
+ {id:'DEMO-GUA-01',b:'guaratuba',flag:[-48.5655,-25.8800],rip:[-48.5640,-25.8807],hist:'Média',vis:'Simulado: interrupção da arrebentação',risk:'Moderado',conf:.44,why:'Exemplo didático: lacuna na linha de espuma.'},
+ {id:'DEMO-LES-01',b:'leste',flag:[-48.4728,-25.6945],rip:[-48.4713,-25.6952],hist:'Alta',vis:'Simulado: canal de escoamento',risk:'Alto',conf:.6,why:'Exemplo didático: canal escuro entre bancos, sem quebra.'},
+ {id:'DEMO-IPA-01',b:'ipanema',flag:[-48.4358,-25.6545],rip:[-48.4343,-25.6552],hist:'Média',vis:'Simulado: textura distinta da água',risk:'Moderado',conf:.41,why:'Exemplo didático: área de superfície mais lisa.'},
+ {id:'DEMO-SHA-01',b:'shangrila',flag:[-48.4113,-25.6245],rip:[-48.4098,-25.6252],hist:'Alta',vis:'Simulado: interrupção da arrebentação',risk:'Alto',conf:.55,why:'Exemplo didático: lacuna na espuma com pluma.'},
+ {id:'DEMO-PON-01',b:'pontal',flag:[-48.3570,-25.5822],rip:[-48.3555,-25.5830],hist:'Média',vis:'Simulado: canal entre bancos',risk:'Moderado',conf:.39,why:'Exemplo didático: canal transversal.'}
+];
+
+/* Camadas orbitais. Datas vêm SEMPRE de metadados consultados em tempo de execução. */
+const LAYERS=[
+ {id:'esri',n:'Satélite alta resolução',s:'Esri World Imagery (mosaico; Maxar e outros)',res:'≈0,3–1 m (varia por local)',rev:'Mosaico: atualização irregular, meses a anos',sw:'linear-gradient(135deg,#2f5d50,#c9b98a 55%,#2a6f97)',kind:'esri'},
+ {id:'s2',n:'Sentinel-2 L2A (cena real mais recente)',s:'Copernicus/ESA via Microsoft Planetary Computer',res:'10 m (cor verdadeira)',rev:'≈5 dias (S2A/S2B/S2C)',sw:'linear-gradient(135deg,#1f4e79,#7fb3d5 50%,#e8d8a8)',kind:'stac',col:'sentinel-2-l2a',pref:/natural|true/i,fb:'assets=visual&asset_bidx=visual|1,2,3&nodata=0',cloud:true},
+ {id:'s1',n:'Sentinel-1 RTC radar (VV)',s:'Copernicus/ESA via Microsoft Planetary Computer',res:'10 m (radar, atravessa nuvens)',rev:'≈6–12 dias',sw:'linear-gradient(135deg,#222,#999 60%,#ddd)',kind:'stac',col:'sentinel-1-rtc',pref:/^vv|vv.?pol/i,fb:'assets=vv&rescale=0,.2&colormap_name=gray',cloud:false,minz:8},
+ {id:'ls',n:'Landsat 8/9 C2 L2',s:'USGS/NASA via Microsoft Planetary Computer',res:'30 m',rev:'≈8 dias (L8+L9)',sw:'linear-gradient(135deg,#3c5a3a,#b7a77a 50%,#4b7fa8)',kind:'stac',col:'landsat-c2-l2',pref:/natural|true/i,fb:'assets=red&assets=green&assets=blue&nodata=0&rescale=0,30000',cloud:true},
+ {id:'modis',n:'MODIS Terra diário',s:'NASA GIBS / Worldview',res:'250 m (contexto regional, nuvens)',rev:'Diário, quase tempo real (~3 h)',sw:'linear-gradient(135deg,#eee,#6fa3c7 60%,#29567a)',kind:'gibs',layer:'MODIS_Terra_CorrectedReflectance_TrueColor',tms:'GoogleMapsCompatible_Level9',ext:'jpg',maxz:9},
+ {id:'viirs',n:'VIIRS NOAA-20 diário',s:'NASA GIBS / Worldview',res:'375 m (contexto regional, nuvens)',rev:'Diário, quase tempo real',sw:'linear-gradient(135deg,#ddd,#5b8db8 60%,#203f60)',kind:'gibs',layer:'VIIRS_NOAA20_CorrectedReflectance_TrueColor',tms:'GoogleMapsCompatible_Level9',ext:'jpg',maxz:9},
+ {id:'sh',n:'Copernicus Sentinel Hub (WMS)',s:'Copernicus Data Space Ecosystem',res:'10 m (Sentinel-2)',rev:'≈5 dias',sw:'linear-gradient(135deg,#003247,#0a7ea4 50%,#f2c14e)',kind:'sh'},
+ {id:'osm',n:'Mapa convencional',s:'OpenStreetMap',res:'Vetorial rasterizado',rev:'Contínua (colaborativa)',sw:'linear-gradient(135deg,#f2efe9,#aad3df 60%,#c8e6a0)',kind:'osm'}
+];
+
+/* ===================== ESTADO ===================== */
+const S={layer:'esri',scenes:{},sel:{},renderOpts:{},meta:null,metaAt:null,gps:null,gpsErr:null,gpsSim:false,heading:null,headingSrc:null,compass:null,follow:true,navTarget:null,arrived:false,beach:'caioba',panel:null,lastFix:null,tileOk:0,tileErr:0,shId:'',shLayer:'TRUE-COLOR'};
+const LS={get(k,d){try{const v=localStorage.getItem('siggv.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('siggv.'+k,JSON.stringify(v))}catch(e){}}};
+S.shId=LS.get('shId','');S.shLayer=LS.get('shLayer','TRUE-COLOR');
+let records=LS.get('records',[]);
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDT=d=>d?new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d):'—';
+const fmtD=d=>d?new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,day:'2-digit',month:'2-digit',year:'numeric'}).format(d):'—';
+const fmtUTC=d=>d?d.toISOString().slice(0,16).replace('T',' ')+' UTC':'';
+const ageTxt=h=>h==null?'—':h<1?Math.round(h*60)+' min':h<48?Math.round(h)+' h':Math.round(h/24)+' dias';
+const fmtDist=m=>m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?2:1).replace('.',',')+' km';
+const fmtLL=(lat,lon)=>lat.toFixed(6)+', '+lon.toFixed(6);
+function dms(v,pos,neg){const s=v<0?neg:pos;v=Math.abs(v);const d=Math.floor(v),m=Math.floor((v-d)*60),sec=((v-d-m/60)*3600).toFixed(1);return d+'°'+String(m).padStart(2,'0')+"'"+sec.padStart(4,'0')+'"'+s}
+const R=6371008.8,rad=Math.PI/180;
+function dist(a,b){const dLat=(b[1]-a[1])*rad,dLon=(b[0]-a[0])*rad;const x=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function bearing(a,b){const y=Math.sin((b[0]-a[0])*rad)*Math.cos(b[1]*rad),x=Math.cos(a[1]*rad)*Math.sin(b[1]*rad)-Math.sin(a[1]*rad)*Math.cos(b[1]*rad)*Math.cos((b[0]-a[0])*rad);return (Math.atan2(y,x)/rad+360)%360}
+function circle(c,r,n=48){const pts=[];for(let i=0;i<=n;i++){const t=i/n*2*Math.PI;const dx=r*Math.cos(t),dy=r*Math.sin(t);pts.push([c[0]+dx/(R*Math.cos(c[1]*rad))/rad,c[1]+dy/R/rad])}return{type:'Feature',geometry:{type:'Polygon',coordinates:[pts]},properties:{}}}
+function ellipse(c,a,b,rotDeg,n=40){const pts=[],r=rotDeg*rad;for(let i=0;i<=n;i++){const t=i/n*2*Math.PI;let x=a*Math.cos(t),y=b*Math.sin(t);const xr=x*Math.cos(r)-y*Math.sin(r),yr=x*Math.sin(r)+y*Math.cos(r);pts.push([c[0]+xr/(R*Math.cos(c[1]*rad))/rad,c[1]+yr/R/rad])}return pts}
+async function jget(url,opt={},ms=15000){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(url,{...opt,signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
+
+/* ===================== MAPA ===================== */
+if(!window.maplibregl){$('#envNote').hidden=false;$('#envNote').innerHTML='<b>Biblioteca de mapa não carregou</b>Verifique a conexão com a internet e recarregue.';return}
+const start=BEACHES[0];
+const map=new maplibregl.Map({container:'map',center:start.c,zoom:start.z,attributionControl:false,maxPitch:60,
+ style:{version:8,sources:{
+  esri:{type:'raster',tiles:[ESRI_TILES],tileSize:256,maxzoom:19},
+  osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}},
+  layers:[{id:'bg',type:'background',paint:{'background-color':'#18324f'}},
+   {id:'esri',type:'raster',source:'esri',layout:{visibility:'visible'}},
+   {id:'osm',type:'raster',source:'osm',layout:{visibility:'none'}}]}});
+window.__map=map;
+
+function probeTiles(){return new Promise(res=>{const im=new Image();const t=setTimeout(()=>res(false),9000);im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src=ESRI_TILES.replace('{z}/{y}/{x}','1/1/0')+'?probe='+Date.now()})}
+async function checkEnv(){if(!(await probeTiles())){const n=$('#envNote');n.hidden=false;n.innerHTML='<b>Mapa de satélite inacessível neste ambiente</b>Esta pré-visualização bloqueia acesso a servidores externos de imagens e ao GPS. Abra o arquivo SIG-GV publicado em um endereço HTTPS (veja Coordenadas → Sobre) para usar mapas reais e GPS. Para testar a navegação aqui, use <i>Simular GPS</i> em Coordenadas.<br><small>(toque para fechar)</small>'}}
+$('#envNote').onclick=()=>$('#envNote').hidden=true;
+
+map.on('load',()=>{
+ // zonas de risco demonstrativas + linha de navegação + precisão GPS
+ map.addSource('acc',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'acc-f',type:'fill',source:'acc',paint:{'fill-color':'#1a73e8','fill-opacity':.15}});
+ map.addLayer({id:'acc-l',type:'line',source:'acc',paint:{'line-color':'#1a73e8','line-opacity':.5,'line-width':1}});
+ map.addSource('rips',{type:'geojson',data:ripGeo()});
+ map.addLayer({id:'rip-f',type:'fill',source:'rips',paint:{'fill-color':['match',['get','risk'],'Alto','#d7263d','#f5a623'],'fill-opacity':.28}});
+ map.addLayer({id:'rip-l',type:'line',source:'rips',paint:{'line-color':['match',['get','risk'],'Alto','#d7263d','#f5a623'],'line-width':2,'line-dasharray':[2,1.5]}});
+ map.addSource('route',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+ map.addLayer({id:'route-c',type:'line',source:'route',paint:{'line-color':'#fff','line-width':9}});
+ map.addLayer({id:'route',type:'line',source:'route',paint:{'line-color':'#1a73e8','line-width':5,'line-dasharray':[1.6,1.2]}});
+ addFlags();
+ setLayer(LS.get('layer','esri'),true);
+ loadEsriMeta();
+ checkEnv();
+});
+function ripGeo(){return{type:'FeatureCollection',features:DEMO.map(d=>({type:'Feature',properties:{id:d.id,risk:d.risk},geometry:{type:'Polygon',coordinates:[ellipse(d.rip,22,70,30)]}}))}}
+
+/* ===================== BANDEIRAS ===================== */
+const flagMk={};
+function statusOf(id){const r=records.filter(x=>x.point===id).sort((a,b)=>b.t-a.t)[0];return r?r.type:null}
+function addFlags(){DEMO.forEach(d=>{const el=document.createElement('div');el.className='flag';el.innerHTML='<svg viewBox="0 0 44 52" width="44" height="52"><ellipse cx="9" cy="49" rx="6" ry="2" fill="rgba(0,0,0,.35)"/><path d="M8 4v45" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M8 4v45" stroke="#333" stroke-width="2.6" stroke-linecap="round"/><path d="M9 5h28l-6 8 6 8H9z" fill="#000" stroke="#fff" stroke-width="2"/></svg><span class="lbl">DEMO</span>';el.title=d.id;el.addEventListener('click',ev=>{ev.stopPropagation();openPoint(d.id)});flagMk[d.id]=new maplibregl.Marker({element:el,anchor:'bottom-left',offset:[-8,0]}).setLngLat(d.flag).addTo(map);refreshFlag(d.id)})}
+function refreshFlag(id){const el=flagMk[id]&&flagMk[id].getElement();if(el)el.classList.toggle('done',!!statusOf(id))}
+
+/* ===================== CAMADAS ===================== */
+function attr(){const L=LAYERS.find(l=>l.id===S.layer);const base={esri:'Imagens © Esri, Maxar, Earthstar Geographics e colaboradores',osm:'© colaboradores do OpenStreetMap',s2:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',s1:'Contém dados Copernicus Sentinel modificados · Microsoft Planetary Computer',ls:'Landsat: cortesia USGS · Microsoft Planetary Computer',modis:'NASA GIBS / EOSDIS',viirs:'NASA GIBS / EOSDIS',sh:'Contém dados Copernicus Sentinel modificados · CDSE'}[L.id];$('#attr').textContent=base+(L.id!=='esri'&&L.id!=='osm'?' · fundo © Esri':'')}
+function removeDyn(){if(map.getLayer('dyn'))map.removeLayer('dyn');if(map.getSource('dyn'))map.removeSource('dyn')}
+function addDyn(tiles,opt={}){removeDyn();map.addSource('dyn',{type:'raster',tiles:[tiles],tileSize:opt.ts||256,maxzoom:opt.maxz||19,minzoom:opt.minz||0,...(opt.bounds?{bounds:opt.bounds}:{})});map.addLayer({id:'dyn',type:'raster',source:'dyn',paint:{'raster-fade-duration':150}},'acc-f')}
+async function setLayer(id,silent){S.layer=id;LS.set('layer',id);const L=LAYERS.find(l=>l.id===id);
+ map.setLayoutProperty('osm','visibility',id==='osm'?'visible':'none');
+ map.setLayoutProperty('esri','visibility',id==='osm'?'none':'visible');
+ removeDyn();attr();
+ if(L.kind==='stac'){await loadScenes(L);const sc=S.sel[L.id];if(sc)await showScene(L,sc)}
+ else if(L.kind==='gibs'){const d=gibsDate();addDyn(`${GIBS}/${L.layer}/default/${d}/${L.tms}/{z}/{y}/{x}.${L.ext}`,{maxz:L.maxz})}
+ else if(L.kind==='sh'&&S.shId){const to=new Date(),from=new Date(Date.now()-30*864e5);addDyn(`${SH_WMS}${encodeURIComponent(S.shId)}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${encodeURIComponent(S.shLayer)}&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512&FORMAT=image/jpeg&MAXCC=30&TIME=${from.toISOString().slice(0,10)}/${to.toISOString().slice(0,10)}&SHOWLOGO=false`,{ts:512})}
+ updateImgChip();if(!silent&&S.panel==='layers')renderPanel()}
+function gibsDate(){const k=LS.get('gibsDate',null);if(k)return k;const d=new Date(Date.now()-864e5*0.5);return new Intl.DateTimeFormat('en-CA',{timeZone:'UTC'}).format(d)}
+
+/* STAC: cenas reais recentes sobre a praia selecionada */
+function beachBbox(){const b=BEACHES.find(x=>x.id===S.beach);const d=.03;return[b.c[0]-d,b.c[1]-d,b.c[0]+d,b.c[1]+d]}
+async function loadScenes(L,force){const key=L.id+':'+S.beach;if(S.scenes[key]&&!force)return;S.scenes[key]={loading:true,items:[]};if(S.panel==='image')renderPanel();
+ try{const body={collections:[L.col],bbox:beachBbox(),limit:12,sortby:[{field:'datetime',direction:'desc'}]};
+  if(L.col==='landsat-c2-l2')body.query={platform:{in:['landsat-8','landsat-9']}};
+  const j=await jget(PC_STAC,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const items=(j.features||[]).map(f=>({id:f.id,dt:new Date(f.properties.datetime),cc:f.properties['eo:cloud_cover'],plat:f.properties.platform||'',src:'Planetary Computer STAC'}));
+  S.scenes[key]={items,at:new Date(),src:'Planetary Computer'};
+ }catch(e){
+  let items=[];let note='Falha ao consultar Planetary Computer ('+e.message+').';
+  if(L.col==='sentinel-2-l2a'){try{const b=beachBbox();const j=await jget(`${ES_STAC}?collections=sentinel-2-l2a&bbox=${b.join(',')}&limit=12&sortby=-properties.datetime`);items=(j.features||[]).map(f=>({id:f.id,dt:new Date(f.properties.datetime),cc:f.properties['eo:cloud_cover'],plat:f.properties.platform||'',src:'Earth Search (só metadados)',noRender:true}));note+=' Metadados obtidos do Earth Search (Element 84); a renderação no mapa requer o Planetary Computer.'}catch(e2){note+=' Earth Search também falhou ('+e2.message+').'}}
+  S.scenes[key]={items,at:new Date(),err:note}}
+ const it=S.scenes[key].items;if(it.length){S.sel[L.id]=pickBest(L,it)}else delete S.sel[L.id];
+ if(S.panel==='image'||S.panel==='layers')renderPanel();updateImgChip()}
+function pickBest(L,items){if(!L.cloud)return items[0];return items.find(i=>i.cc!=null&&i.cc<=30)||items[0]}
+async function renderOpts(L){if(S.renderOpts[L.col])return S.renderOpts[L.col];let opt=L.fb;
+ try{const j=await jget(`${PC_DATA}/mosaic/info?collection=${L.col}`);const ro=j.renderOptions||[];const m=ro.find(r=>L.pref.test(r.name||'')||L.pref.test(r.id||''))||ro[0];if(m&&m.options)opt=m.options}catch(e){}
+ S.renderOpts[L.col]=opt;return opt}
+async function showScene(L,sc){if(S.layer!==L.id)return;if(sc.noRender){removeDyn();updateImgChip();return}
+ const p=new URLSearchParams(await renderOpts(L));p.set('collection',L.col);p.set('item',sc.id);
+ addDyn(`${PC_DATA}/item/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?${p.toString()}`,{minz:L.minz||0,maxz:18});updateImgChip()}
+
+/* Esri: data de aquisição do mosaico no ponto central (metadados oficiais) */
+let esriSvc=null,esriT=0;
+async function loadEsriMeta(){clearTimeout(esriT);esriT=setTimeout(async()=>{
+ try{if(!esriSvc){try{const d=await jget(ESRI_META_DIR);const names=(d.services||[]).map(s=>s.name).filter(n=>/^World_Imagery_Metadata_\d{4}_r\d+$/.test(n)).sort((a,b)=>{const pa=a.match(/(\d{4})_r(\d+)/),pb=b.match(/(\d{4})_r(\d+)/);return(pa[1]-pb[1])||(pa[2]-pb[2])});esriSvc=names.pop()||ESRI_META_FALLBACK}catch(e){esriSvc=ESRI_META_FALLBACK}}
+  const c=map.getCenter();const d=.01;
+  const q=new URLSearchParams({f:'json',geometry:JSON.stringify({x:c.lng,y:c.lat}),geometryType:'esriGeometryPoint',sr:'4326',layers:'all',tolerance:'1',mapExtent:[c.lng-d,c.lat-d,c.lng+d,c.lat+d].join(','),imageDisplay:'400,400,96',returnGeometry:'false'});
+  const j=await jget(`https://metadata.maptiles.arcgis.com/arcgis/rest/services/${esriSvc}/MapServer/identify?${q}`);
+  const rs=(j.results||[]).filter(r=>r.attributes).sort((a,b)=>a.layerId-b.layerId);
+  const a=rs.length?rs[0].attributes:null;S.meta=a?normEsri(a,rs[0].layerName):{none:true};S.metaAt=new Date();
+ }catch(e){S.meta={err:e.message};S.metaAt=new Date()}
+ updateImgChip();if(S.panel==='image')renderPanel()},500)}
+function pick(a,re){const k=Object.keys(a).find(k=>re.test(k));return k?a[k]:null}
+function normEsri(a,ln){let raw=pick(a,/^SRC_DATE2$/i)??pick(a,/^SRC_DATE$/i)??pick(a,/date/i);let dt=null;
+ if(typeof raw==='number'){dt=raw>1e11?new Date(raw):(String(raw).length===8?new Date(String(raw).replace(/(\d{4})(\d{2})(\d{2})/,'$1-$2-$3T12:00:00Z')):null)}
+ else if(typeof raw==='string'){const m=raw.match(/^(\d{4})(\d{2})(\d{2})$/);dt=m?new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00Z`):new Date(raw);if(isNaN(dt))dt=null}
+ return{dt,res:pick(a,/^SRC_RES$/i),acc:pick(a,/^SRC_ACC$/i),src:pick(a,/^NICE_DESC$/i)||pick(a,/^SRC_DESC$/i)||pick(a,/^NICE_NAME$/i),layer:ln,svc:esriSvc}}
+map.on('moveend',()=>{if(S.layer==='esri')loadEsriMeta()});
+
+/* ===================== INFO DA IMAGEM ===================== */
+function imgInfo(){const L=LAYERS.find(l=>l.id===S.layer);const o={L,dt:null,cc:null,res:L.res,src:L.s,lim:[],timeKnown:true,upd:null};
+ if(L.kind==='esri'){const m=S.meta;o.upd=S.metaAt;if(m&&m.dt){o.dt=m.dt;o.timeKnown=false;if(m.res!=null)o.res=m.res+' m (metadado)';if(m.src)o.src+=' — '+m.src}else o.lim.push(m&&m.err?'Metadado indisponível: '+m.err:'Consultando data do mosaico…');o.lim.push('Mosaico: partes da tela podem ter datas diferentes. Hora de aquisição não informada.')}
+ else if(L.kind==='stac'){const k=L.id+':'+S.beach;const st=S.scenes[k];const sc=S.sel[L.id];o.upd=st&&st.at;if(sc){o.dt=sc.dt;o.cc=sc.cc;o.src+=' — '+(sc.plat||'')+' · '+sc.id}else o.lim.push(st&&st.loading?'Buscando cenas…':(st&&st.err)||'Nenhuma cena encontrada.');if(st&&st.err)o.lim.push(st.err);if(L.id==='s1')o.lim.push('Radar: não é foto; interpretar textura/rugosidade da superfície.')}
+ else if(L.kind==='gibs'){const d=gibsDate();o.dt=new Date(d+'T15:00:00Z');o.timeKnown=false;o.upd=new Date();o.lim.push('Resolução de centenas de metros: não mostra correntes de retorno. Use para nuvens/contexto do dia.','Data = dia do produto; horário exato da passagem não é informado nos tiles.')}
+ else if(L.kind==='sh'){if(!S.shId)o.lim.push('Requer Instance ID do Copernicus Data Space (configure em Camadas).');else o.lim.push('Mosaico dos últimos 30 dias com ≤30% de nuvens: a data exata por pixel não é exposta pelo WMS.')}
+ else{o.res='—';o.lim.push('Mapa convencional: não é imagem orbital.')}
+ o.age=o.dt?(Date.now()-o.dt)/36e5:null;return o}
+function quality(o){if(!o.dt)return{v:0,t:'Sem data',c:'#8a97a6'};let v=100;if(o.age>STALE_H)v-=Math.min(60,10+o.age/24*3);if(o.cc!=null)v-=o.cc*0.6;if(/250|375/.test(o.res))v-=40;v=Math.max(5,Math.min(100,Math.round(v)));return{v,t:v>=70?'Boa':v>=40?'Limitada':'Baixa',c:v>=70?'#1e9e5a':v>=40?'#f5a623':'#d7263d'}}
+function updateImgChip(){const o=imgInfo();const ch=$('#chipImg');const sp=ch.querySelector('span');ch.className='chip';
+ if(o.L.kind==='osm'){sp.textContent='Mapa convencional';ch.classList.add('warn')}
+ else if(!o.dt){sp.textContent=o.L.id==='sh'&&S.shId?'CDSE · 30 dias':'Imagem sem data';ch.classList.add('bad')}
+ else{sp.textContent=(o.L.id==='esri'?'Mosaico ':o.L.id.toUpperCase()+' ')+fmtD(o.dt)+' · '+ageTxt(o.age);ch.classList.add(o.age>STALE_H?'bad':'ok')}
+ const w=$('#warn');if(o.L.kind==='osm'){w.hidden=true}else if(!o.dt||o.age>STALE_H){w.hidden=false;w.className='';w.textContent='IMAGEM ORBITAL DESATUALIZADA — NÃO UTILIZAR COMO INDICADOR DA CONDIÇÃO ATUAL DO MAR.'}else{w.hidden=false;w.className='amber';w.textContent='Imagem de '+ageTxt(o.age)+' atrás. Confirme a condição do mar presencialmente.'}
+ layout()}
+
+/* ===================== GPS ===================== */
+const meEl=document.createElement('div');meEl.className='me';meEl.innerHTML='<div class="cone"></div><div class="dot"></div>';
+const meMk=new maplibregl.Marker({element:meEl,rotationAlignment:'map',pitchAlignment:'map'});let meAdded=false;
+let watchId=null,simT=null,lastPos=null;
+function gpsStart(){if(!('geolocation' in navigator)){S.gpsErr='Navegador sem geolocalização';gpsChip();return}
+ if(!window.isSecureContext){S.gpsErr='GPS exige HTTPS';gpsChip()}
+ try{watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:1000,timeout:20000})}catch(e){S.gpsErr='GPS bloqueado neste ambiente';gpsChip()}}
+function onPosErr(e){S.gpsErr={1:'Permissão de localização negada',2:'Sinal GPS indisponível',3:'GPS sem resposta (tempo esgotado)'}[e.code]||'Erro de GPS';gpsChip();meEl.classList.add('stale')}
+function onPos(p){if(S.gpsSim)return;handleFix({lon:p.coords.longitude,lat:p.coords.latitude,acc:p.coords.accuracy,hd:p.coords.heading,spd:p.coords.speed,t:p.timestamp||Date.now(),sim:false})}
+function handleFix(f){S.gpsErr=null;meEl.classList.remove('stale');
+ // direção pelo deslocamento: heading nativo quando em movimento, senão rumo entre fixes
+ let gh=null;if(f.hd!=null&&!isNaN(f.hd)&&f.spd!=null&&f.spd>0.8)gh=f.hd;
+ else if(lastPos){const d=dist([lastPos.lon,lastPos.lat],[f.lon,f.lat]);if(d>Math.max(4,f.acc*0.6)){gh=bearing([lastPos.lon,lastPos.lat],[f.lon,f.lat]);lastPos=f}}else lastPos=f;
+ if(!lastPos)lastPos=f;
+ const spd=f.spd!=null?f.spd:0;
+ if(gh!=null&&(spd>1||f.hd==null)){S.gpsHeading=gh;S.gpsHeadingT=Date.now()}
+ S.gps=f;S.lastFix=Date.now();
+ if(!meAdded){meMk.setLngLat([f.lon,f.lat]).addTo(map);meAdded=true}else meMk.setLngLat([f.lon,f.lat]);
+ const src=map.getSource('acc');if(src)src.setData({type:'FeatureCollection',features:[circle([f.lon,f.lat],f.acc)]});
+ fuseHeading();gpsChip();if(S.follow)followCam();if(S.navTarget)updNav();if(S.panel==='point')renderPanel()}
+function gpsChip(){const ch=$('#chipGps'),sp=ch.querySelector('span');ch.className='chip';
+ if(S.gpsErr&&!S.gps){sp.textContent=S.gpsErr;ch.classList.add('bad');return}
+ if(!S.gps){sp.textContent='Aguardando GPS';ch.classList.add('warn');return}
+ const age=(Date.now()-S.lastFix)/1000;const a=Math.round(S.gps.acc);
+ if(age>30){sp.textContent='GPS sem sinal há '+Math.round(age)+' s';ch.classList.add('bad');meEl.classList.add('stale');return}
+ sp.textContent=(S.gps.sim?'SIMULADO ':'GPS ')+'±'+a+' m';ch.classList.add(a<=10?'ok':a<=30?'warn':'bad')}
+setInterval(gpsChip,5000);
+
+/* Bússola: suavização circular para evitar oscilação */
+let cx=null,cy=null,lastCompass=0;
+function onOrient(e){let h=null;if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=(360-e.alpha)%360;if(h==null)return;
+ const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;h=(h+so+360)%360;
+ const x=Math.cos(h*rad),y=Math.sin(h*rad);if(cx==null){cx=x;cy=y}else{cx+=0.12*(x-cx);cy+=0.12*(y-cy)}
+ S.compass=(Math.atan2(cy,cx)/rad+360)%360;const now=Date.now();if(now-lastCompass>120){lastCompass=now;fuseHeading();if(S.follow&&S.navTarget)followCam()}}
+function compassStart(){const add=()=>{if('ondeviceorientationabsolute' in window)window.addEventListener('deviceorientationabsolute',onOrient);else window.addEventListener('deviceorientation',onOrient)};
+ try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function'){DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted')add()}).catch(()=>{})}else add()}catch(e){}}
+function fuseHeading(){const moving=S.gps&&((S.gps.spd||0)>1.2)&&S.gpsHeadingT&&Date.now()-S.gpsHeadingT<8000;
+ let h=null,src=null;if(moving){h=S.gpsHeading;src='deslocamento GPS'}else if(S.compass!=null){h=S.compass;src='bússola'}else if(S.gpsHeadingT&&Date.now()-S.gpsHeadingT<30000){h=S.gpsHeading;src='último deslocamento'}
+ if(h!=null&&S.heading!=null){let d=((h-S.heading+540)%360)-180;if(Math.abs(d)<3)h=S.heading;else h=(S.heading+d*0.5+360)%360}
+ S.heading=h;S.headingSrc=src;meEl.classList.toggle('hd',h!=null);if(h!=null)meMk.setRotation(h)}
+
+/* Câmera estilo navegação */
+let camBusy=false;
+function followCam(){if(!S.gps)return;const nav=!!S.navTarget;const o={center:[S.gps.lon,S.gps.lat],duration:700,essential:true};
+ if(nav){o.bearing=S.heading??map.getBearing();o.pitch=45;o.zoom=Math.max(map.getZoom(),17.5);o.padding={top:120,bottom:Math.round(innerHeight*.33),left:0,right:0}}
+ camBusy=true;map.easeTo(o);setTimeout(()=>camBusy=false,750)}
+map.on('dragstart',()=>{S.follow=false;$('#fabLoc').classList.remove('on')});
+map.on('rotate',()=>{$('#compassN').style.transform='rotate('+(-map.getBearing())+'deg)'});
+map.on('mousemove',e=>{$('#coord').textContent=fmtLL(e.lngLat.lat,e.lngLat.lng)});
+map.on('move',()=>{if(!matchMedia('(hover:hover)').matches){const c=map.getCenter();$('#coord').textContent=fmtLL(c.lat,c.lng)}});
+$('#fabLoc').onclick=()=>{compassStart();if(!S.gps){if(S.gpsErr)openPanel('more');return}S.follow=true;$('#fabLoc').classList.add('on');if(!S.navTarget)map.easeTo({center:[S.gps.lon,S.gps.lat],zoom:Math.max(map.getZoom(),17),duration:600});else followCam()};
+$('#fabNorth').onclick=()=>map.easeTo({bearing:0,pitch:0,duration:500});
+
+/* Simulador de GPS (claramente rotulado) */
+function simToggle(on){S.gpsSim=on;clearInterval(simT);lastPos=null;S.gps=null;
+ if(!on){gpsChip();return}
+ const b=BEACHES.find(x=>x.id===S.beach);const tgt=S.navTarget?S.navTarget.flag:(DEMO.find(d=>d.b===S.beach)||DEMO[0]).flag;
+ let p=[tgt[0]-0.0028,tgt[1]-0.0024];let t=0;
+ simT=setInterval(()=>{const g=S.navTarget?S.navTarget.flag:tgt;const d=dist(p,g);const step=d>3?1.4:0;const br=bearing(p,g)*rad;
+  p=[p[0]+step*Math.sin(br)/(R*Math.cos(p[1]*rad))/rad,p[1]+step*Math.cos(br)/R/rad];t++;
+  const n=()=>(Math.random()-.5)*0.000012;handleFix({lon:p[0]+n(),lat:p[1]+n(),acc:5+Math.random()*4,hd:step?bearing(p,g):null,spd:step?1.4:0,t:Date.now(),sim:true})},1000)}
+
+/* ===================== NAVEGAÇÃO ===================== */
+function startNav(id){const d=DEMO.find(x=>x.id===id);S.navTarget=d;S.arrived=false;S.follow=true;$('#fabLoc').classList.add('on');compassStart();
+ if(S.gps)followCam();else map.easeTo({center:d.flag,zoom:17});updNav();openPanel('nav')}
+function stopNav(){S.navTarget=null;const s=map.getSource('route');if(s)s.setData({type:'FeatureCollection',features:[]});map.easeTo({pitch:0,padding:{top:0,bottom:0,left:0,right:0},duration:500});openPanel('point',S.lastPoint)}
+function updNav(){const d=S.navTarget;if(!d||!S.gps)return;const me=[S.gps.lon,S.gps.lat];const s=map.getSource('route');if(s)s.setData({type:'Feature',geometry:{type:'LineString',coordinates:[me,d.flag]},properties:{}});
+ const m=dist(me,d.flag);const thr=Math.max(15,Math.min(S.gps.acc,40));if(m<=thr&&!S.arrived){S.arrived=true;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+ if(S.panel==='nav')renderNav()}
+
+/* ===================== PAINÉIS ===================== */
+const sheet=$('#sheet');
+function openPanel(p,arg){S.panel=p;if(p==='point')S.lastPoint=arg;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('act',b.dataset.p===p));sheet.classList.add('open');renderPanel();layout()}
+function closePanel(){if(S.navTarget&&S.panel!=='nav'){openPanel('nav');return}S.panel=null;sheet.classList.remove('open');document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('act'));layout()}
+$('#sclose').onclick=closePanel;
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>S.panel===b.dataset.p?closePanel():openPanel(b.dataset.p));
+function renderPanel(){const p=S.panel;if(!p)return;({point:renderPoint,nav:renderNav,layers:renderLayers,image:renderImage,beaches:renderBeaches,history:renderHistory,more:renderMore})[p]()}
+function setSheet(t,h){$('#stitle').textContent=t;$('#sbody').innerHTML=h}
+const riskTag=r=>`<span class="tag ${r==='Alto'?'t-red':'t-amb'}">${esc(r)}</span>`;
+const stTag=s=>s==='inst'?'<span class="tag" style="background:#111;color:#fff">Bandeira instalada</span>':s==='nc'?'<span class="tag t-grn">Verificado — não confirmado</span>':'<span class="tag t-gry">Pendente</span>';
+
+function renderPoint(){const d=DEMO.find(x=>x.id===S.lastPoint);if(!d)return;const o=imgInfo();const st=statusOf(d.id);
+ const dd=S.gps?fmtDist(dist([S.gps.lon,S.gps.lat],d.flag)):'GPS indisponível';
+ setSheet('Bandeira preta sugerida',`<div class="demo">DEMONSTRAÇÃO — DADO SIMULADO — NÃO UTILIZAR OPERACIONALMENTE</div>
+ <dl class="kv"><dt>Ponto</dt><dd>${esc(d.id)} · ${esc(BEACHES.find(b=>b.id===d.b).n)}</dd>
+ <dt>Lat, Lon</dt><dd>${fmtLL(d.flag[1],d.flag[0])}</dd><dt>DMS</dt><dd>${dms(d.flag[1],'N','S')} ${dms(d.flag[0],'E','W')}</dd>
+ <dt>Distância</dt><dd>${dd}</dd><dt>Risco</dt><dd>${riskTag(d.risk)}</dd><dt>Confiança</dt><dd>${Math.round(d.conf*100)}% (valor fictício)</dd>
+ <dt>Imagem usada</dt><dd>Nenhuma — ponto simulado, sem análise de cena real</dd>
+ <dt>Imagem no mapa</dt><dd>${esc(o.L.n)} · ${o.dt?fmtD(o.dt)+(o.timeKnown?' '+fmtDT(o.dt).slice(-5):''):'sem data'}</dd>
+ <dt>Justificativa</dt><dd style="font-weight:500">${esc(d.why)}</dd></dl>
+ <div class="lvl"><div><em>1</em><span>Suscetibilidade histórica</span><strong>${esc(d.hist)} (sim.)</strong></div>
+ <div><em>2</em><span>Indício visual orbital</span><strong style="white-space:normal;text-align:right">${esc(d.vis)}</strong></div>
+ <div><em>3</em><span>Risco estimado</span><strong>${esc(d.risk)} (sim.)</strong></div>
+ <div><em>4</em><span>Confirmação presencial</span>${stTag(st)}</div></div>
+ <p class="note">O ponto é uma sugestão para verificação. A necessidade e a posição da bandeira são decididas pelo guarda-vidas no local.</p>
+ <button class="btn go" id="bNav">▶ INICIAR NAVEGAÇÃO</button>
+ <div class="row2"><button class="btn" style="background:#111" id="bInst">Bandeira instalada</button><button class="btn ok" id="bNc">Não confirmado</button></div>`);
+ $('#bNav').onclick=()=>startNav(d.id);$('#bInst').onclick=()=>recForm(d.id,'inst');$('#bNc').onclick=()=>recForm(d.id,'nc')}
+function openPoint(id){map.easeTo({center:DEMO.find(d=>d.id===id).flag,duration:500});openPanel('point',id)}
+
+function renderNav(){const d=S.navTarget;if(!d){closePanel();return}
+ if(!S.gps){setSheet('Navegação até '+d.id,`<div class="demo">DESTINO DEMONSTRATIVO — DADO SIMULADO</div><p><b>Aguardando posição GPS.</b> ${esc(S.gpsErr||'')}</p><p class="note">No celular: abra o SIG-GV em HTTPS e permita a localização. Para testar sem GPS, ative “Simular GPS” em Coordenadas.</p><button class="btn ghost" id="bSim">Simular GPS (demonstração)</button><button class="btn red" id="bStop">Encerrar navegação</button>`);$('#bStop').onclick=stopNav;$('#bSim').onclick=()=>simToggle(true);return}
+ const me=[S.gps.lon,S.gps.lat];const m=dist(me,d.flag);const br=bearing(me,d.flag);const rel=S.heading!=null?((br-S.heading+540)%360)-180:null;
+ const turn=rel==null?'Rumo '+Math.round(br)+'° (sem direção do aparelho)':Math.abs(rel)<15?'Siga em frente':(rel>0?'Vire ':'Vire ')+Math.round(Math.abs(rel))+'° à '+(rel>0?'direita':'esquerda');
+ const eta=Math.max(1,Math.round(m/1.3/60));
+ setSheet('Navegação · '+d.id,`<div class="navgrid"><div class="arrow"><svg viewBox="0 0 24 24" style="transform:rotate(${rel??br}deg)"><path d="M12 2l7 18-7-4-7 4z" fill="#fff"/></svg></div>
+ <div><div class="big">${fmtDist(m)}</div><div style="font-weight:600">${esc(turn)}</div><div class="note">≈${eta} min a pé · GPS ±${Math.round(S.gps.acc)} m · direção: ${esc(S.headingSrc||'indisponível')}</div></div></div>
+ ${S.arrived?`<div class="arrive">Você está no ponto indicado (±${Math.round(Math.max(15,S.gps.acc))} m). Verifique a corrente presencialmente antes de instalar a bandeira.</div><div class="row2"><button class="btn" style="background:#111" id="bInst">Bandeira instalada</button><button class="btn ok" id="bNc">Não confirmado</button></div>`:''}
+ <div class="demo" style="margin-top:10px">Destino DEMONSTRATIVO — DADO SIMULADO</div>
+ <button class="btn red" id="bStop">Encerrar navegação</button>`);
+ $('#bStop').onclick=stopNav;if(S.arrived){$('#bInst').onclick=()=>recForm(d.id,'inst');$('#bNc').onclick=()=>recForm(d.id,'nc')}}
+
+function recForm(id,type){setSheet(type==='inst'?'Registrar bandeira instalada':'Registrar ponto não confirmado',`<p class="note">Ponto ${esc(id)} (demonstrativo). O registro usa sua posição GPS atual e fica salvo neste aparelho.</p>
+ <dl class="kv"><dt>Posição</dt><dd>${S.gps?fmtLL(S.gps.lat,S.gps.lon)+' ±'+Math.round(S.gps.acc)+' m'+(S.gps.sim?' (SIMULADA)':''):'GPS indisponível — será salvo sem posição'}</dd><dt>Hora</dt><dd>${fmtDT(new Date())}</dd></dl>
+ <div class="field"><label for="rObs">Observação (opcional)</label><textarea id="rObs" rows="3" placeholder="Ex.: canal visível a 30 m da arrebentação, bandeira a 10 m da água"></textarea></div>
+ <button class="btn ${type==='inst'?'':'ok'}" ${type==='inst'?'style="background:#111"':''} id="rSave">Salvar registro</button><button class="btn ghost" id="rBack">Voltar</button>`);
+ $('#rBack').onclick=()=>S.navTarget?openPanel('nav'):openPanel('point',id);
+ $('#rSave').onclick=()=>{records.push({point:id,type,t:Date.now(),pos:S.gps?[S.gps.lat,S.gps.lon]:null,acc:S.gps?Math.round(S.gps.acc):null,sim:!!(S.gps&&S.gps.sim),obs:$('#rObs').value.slice(0,500),img:(()=>{const o=imgInfo();return o.L.n+' '+(o.dt?o.dt.toISOString():'sem data')})()});LS.set('records',records);refreshFlag(id);if(S.navTarget)S.navTarget=null,map.getSource('route').setData({type:'FeatureCollection',features:[]}),map.easeTo({pitch:0,padding:{top:0,bottom:0,left:0,right:0}});openPanel('history')}}
+
+function renderLayers(){setSheet('Camadas cartográficas',`<div class="lay">${LAYERS.map(l=>`<button data-l="${l.id}" class="${S.layer===l.id?'sel':''}"><span class="sw" style="background:${l.sw}"></span><span><b>${esc(l.n)}</b><small>${esc(l.res)} · ${esc(l.rev)}</small></span><span>${S.layer===l.id?'✓':''}</span></button>`).join('')}</div>
+ <div class="sec">Copernicus Sentinel Hub (opcional)</div>
+ <p class="note">Crie uma conta gratuita em dataspace.copernicus.eu, abra o Sentinel Hub Dashboard → Configuration Utility, copie o <i>Instance ID</i> e o nome da camada (ex.: TRUE-COLOR).</p>
+ <div class="field"><label for="shId">Instance ID</label><input id="shId" value="${esc(S.shId)}" autocomplete="off" spellcheck="false"></div>
+ <div class="field"><label for="shLayer">Nome da camada</label><input id="shLayer" value="${esc(S.shLayer)}" spellcheck="false"></div>
+ <button class="btn ghost" id="shSave">Salvar e usar Sentinel Hub</button>
+ <div class="sec">Data dos produtos diários NASA</div>
+ <div class="field"><label for="gDate">Dia (UTC)</label><input type="date" id="gDate" value="${gibsDate()}"></div>`);
+ document.querySelectorAll('.lay button').forEach(b=>b.onclick=()=>setLayer(b.dataset.l));
+ $('#shSave').onclick=()=>{S.shId=$('#shId').value.trim();S.shLayer=$('#shLayer').value.trim()||'TRUE-COLOR';LS.set('shId',S.shId);LS.set('shLayer',S.shLayer);setLayer('sh')};
+ $('#gDate').onchange=e=>{LS.set('gibsDate',e.target.value||null);if(['modis','viirs'].includes(S.layer))setLayer(S.layer)}}
+
+function renderImage(){const o=imgInfo();const q=quality(o);const L=o.L;const k=L.id+':'+S.beach;const st=S.scenes[k];
+ const stale=!o.dt||o.age>STALE_H;
+ let h=`${L.kind!=='osm'?`<div class="demo" style="background:${stale?'#d7263d':'#f5a623'};color:${stale?'#fff':'#111'};border-color:${stale?'#7a0d1c':'#8a5600'}">${stale?'IMAGEM ORBITAL DESATUALIZADA — NÃO UTILIZAR COMO INDICADOR DA CONDIÇÃO ATUAL DO MAR.':'Imagem recente, mas não é ao vivo. Confirme presencialmente.'}</div>`:''}
+ <dl class="kv"><dt>Camada</dt><dd>${esc(L.n)}</dd><dt>Fonte</dt><dd>${esc(o.src)}</dd>
+ <dt>Aquisição</dt><dd>${o.dt?(o.timeKnown?fmtDT(o.dt)+' (Brasília) · '+fmtUTC(o.dt):fmtD(o.dt)+' · horário não informado'):'—'}</dd>
+ <dt>Idade</dt><dd>${o.dt?ageTxt(o.age):'—'}</dd><dt>Resolução</dt><dd>${esc(o.res)}</dd><dt>Revisita</dt><dd>${esc(L.rev)}</dd>
+ <dt>Nuvens</dt><dd>${o.cc!=null?o.cc.toFixed(1).replace('.',',')+'% da cena':L.id==='s1'?'Não se aplica (radar)':'Não informado'}</dd>
+ <dt>Dados consultados</dt><dd>${o.upd?fmtDT(o.upd):'—'} <span class="note">(atualização do app, não da imagem)</span></dd></dl>
+ <div style="font-size:13px;font-weight:600">Qualidade para uso na praia: ${q.t}</div><div class="qual"><i style="width:${q.v}%;background:${q.c}"></i></div>
+ ${o.lim.length?`<div class="sec">Limitações</div><ul style="margin:0;padding-left:18px;font-size:13.5px">${o.lim.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`;
+ if(L.kind==='stac'){h+=`<div class="sec">Cenas reais sobre ${esc(BEACHES.find(b=>b.id===S.beach).n)}</div>`;
+  if(!st||st.loading)h+='<p class="note">Consultando catálogo STAC…</p>';
+  else if(!st.items.length)h+='<p class="note">Nenhuma cena retornada.</p>';
+  else h+=`<div class="scn">${st.items.map((s,i)=>`<button data-i="${i}" class="${S.sel[L.id]&&S.sel[L.id].id===s.id?'sel':''}"><span><b>${fmtDT(s.dt)}</b> · ${esc(s.plat)}<br><span class="note">${esc(s.id)}</span></span><span>${s.cc!=null?'☁ '+Math.round(s.cc)+'%':''}</span></button>`).join('')}</div><button class="btn ghost" id="reS">Atualizar lista</button>`}
+ else if(L.kind==='esri')h+=`<p class="note">Metadado Esri: ${esc(S.meta&&S.meta.svc||'—')}${S.meta&&S.meta.layer?' · '+esc(S.meta.layer):''}${S.meta&&S.meta.acc!=null?' · precisão '+esc(S.meta.acc)+' m':''}. A data se refere ao centro do mapa.</p>`;
+ setSheet('Imagem orbital',h);
+ document.querySelectorAll('.scn button').forEach(b=>b.onclick=()=>{const s=st.items[+b.dataset.i];S.sel[L.id]=s;showScene(L,s);renderImage()});
+ const r=$('#reS');if(r)r.onclick=()=>loadScenes(L,true).then(()=>{const s=S.sel[L.id];if(s)showScene(L,s)})}
+
+function renderBeaches(){setSheet('Praias do litoral do Paraná',`<div class="beaches">${BEACHES.map(b=>`<button data-b="${b.id}" style="${S.beach===b.id?'outline:2px solid #1a73e8;background:#eaf2fe':''}">${esc(b.n)}<small>${esc(b.m)} · ${DEMO.filter(d=>d.b===b.id).length} ponto(s) demo</small></button>`).join('')}</div>`);
+ document.querySelectorAll('.beaches button').forEach(btn=>btn.onclick=()=>{const b=BEACHES.find(x=>x.id===btn.dataset.b);S.beach=b.id;S.follow=false;$('#fabLoc').classList.remove('on');map.flyTo({center:b.c,zoom:b.z,bearing:0,pitch:0});const L=LAYERS.find(l=>l.id===S.layer);if(L.kind==='stac')setLayer(L.id);renderBeaches()})}
+
+function renderHistory(){const rows=[...records].sort((a,b)=>b.t-a.t);
+ setSheet('Registros e histórico',`<div class="sec" style="margin-top:0">Pontos identificados (demonstração)</div>
+ ${DEMO.map(d=>`<div class="rec ${statusOf(d.id)||''}"><b>${esc(d.id)}</b> · ${esc(BEACHES.find(b=>b.id===d.b).n)} · ${riskTag(d.risk)} ${stTag(statusOf(d.id))}<br><button class="note" data-go="${d.id}" style="text-decoration:underline;padding:4px 0">Ver no mapa</button></div>`).join('')}
+ <div class="sec">Registros de campo neste aparelho (${rows.length})</div>
+ ${rows.length?rows.map(r=>`<div class="rec ${r.type}"><b>${r.type==='inst'?'Bandeira instalada':'Verificado — não confirmado'}</b> · ${esc(r.point)}<br>${fmtDT(new Date(r.t))} · ${r.pos?fmtLL(r.pos[0],r.pos[1])+' ±'+r.acc+' m':'sem posição'}${r.obs?'<br>'+esc(r.obs):''}<br><span class="note">Ponto demonstrativo · imagem: ${esc(r.img)}</span></div>`).join(''):'<p class="note">Nenhum registro ainda. Abra uma bandeira e registre a verificação.</p>'}
+ <div class="row2"><button class="btn ghost" id="hExp">Exportar GeoJSON</button><button class="btn ghost" id="hClr">Limpar registros</button></div><p class="note" id="hMsg"></p>`);
+ document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>openPoint(b.dataset.go));
+ $('#hExp').onclick=()=>{const fc={type:'FeatureCollection',features:records.map(r=>({type:'Feature',geometry:r.pos?{type:'Point',coordinates:[r.pos[1],r.pos[0]]}:null,properties:{...r,pos:undefined,data_hora:new Date(r.t).toISOString(),aviso:'Ponto de origem demonstrativo (dado simulado)'}}))};
+  const txt=JSON.stringify(fc,null,1);
+  if(window.claude&&window.claude.use){window.claude.use('downloads').then(dl=>{if(!dl)throw 0;return dl.save({filename:'siggv-registros.geojson',data:txt})}).then(()=>{$('#hMsg').textContent='Arquivo oferecido para salvar.'}).catch(()=>{$('#hMsg').textContent='Download não concluído neste ambiente.'});return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(fc,null,1)],{type:'application/geo+json'}));a.download='siggv-registros.geojson';document.body.appendChild(a);a.click();a.remove();$('#hMsg').textContent='Arquivo gerado (se o navegador permitir downloads).'}catch(e){$('#hMsg').textContent='Download indisponível neste ambiente.'}};
+ let armed=false;$('#hClr').onclick=e=>{if(!armed){armed=true;e.target.textContent='Toque de novo para apagar';return}records=[];LS.set('records',records);DEMO.forEach(d=>refreshFlag(d.id));renderHistory()}}
+
+function renderMore(){const c=map.getCenter();
+ setSheet('Coordenadas e GPS',`<div class="field"><label for="cq">Ir para coordenada (lat, lon decimal)</label><input id="cq" placeholder="-25.8498, -48.5418" inputmode="text"></div><button class="btn" id="cGo">Localizar no mapa</button><p class="note" id="cMsg"></p>
+ <dl class="kv"><dt>Centro do mapa</dt><dd>${fmtLL(c.lat,c.lng)}</dd><dt>Minha posição</dt><dd>${S.gps?fmtLL(S.gps.lat,S.gps.lon)+' ±'+Math.round(S.gps.acc)+' m'+(S.gps.sim?' (SIMULADA)':''):esc(S.gpsErr||'aguardando')}</dd>${S.gps?`<dt>DMS</dt><dd>${dms(S.gps.lat,'N','S')} ${dms(S.gps.lon,'E','W')}</dd>`:''}<dt>Direção</dt><dd>${S.heading!=null?Math.round(S.heading)+'° ('+esc(S.headingSrc)+')':'indisponível'}</dd></dl>
+ <p class="note">Toque no mapa para consultar a coordenada de qualquer ponto.</p>
+ <div class="sec">GPS</div>
+ <p class="note">O navegador só libera o GPS em páginas HTTPS e depois que você toca em “Permitir”. No iPhone a bússola pede uma autorização extra: toque em “Ativar bússola”. Se negou por engano, libere em Ajustes do navegador → Localização.</p>
+ <div class="row2"><button class="btn ghost" id="gRe">Reiniciar GPS</button><button class="btn ghost" id="gCmp">Ativar bússola</button></div>
+ <button class="btn ${S.gpsSim?'red':'ghost'}" id="gSim">${S.gpsSim?'Desligar GPS SIMULADO':'Simular GPS (demonstração)'}</button>
+ <div class="sec">Sobre o SIG-GV</div>
+ <p class="note">Protótipo funcional. Os pontos de corrente de retorno são <b>DEMONSTRAÇÃO — DADO SIMULADO</b>: ainda não há modelo de IA treinado e validado. Classificação em 4 níveis: suscetibilidade histórica → indício visual orbital → risco estimado → confirmação presencial (só o guarda-vidas confirma). Imagens: Esri World Imagery (alta resolução, data por metadado), Sentinel-2/Sentinel-1/Landsat via Microsoft Planetary Computer (STAC, sem chave), NASA GIBS (diário), Copernicus Sentinel Hub (requer Instance ID gratuito).</p>`);
+ $('#cGo').onclick=()=>{const m=$('#cq').value.replace(/;/g,',').match(/(-?\d+(?:[.,]\d+)?)\s*[, ]\s*(-?\d+(?:[.,]\d+)?)/);if(!m){$('#cMsg').textContent='Formato: -25.8498, -48.5418';return}const lat=+m[1].replace(',','.'),lon=+m[2].replace(',','.');if(Math.abs(lat)>90||Math.abs(lon)>180){$('#cMsg').textContent='Coordenada fora do intervalo.';return}S.follow=false;dropPin([lon,lat]);map.flyTo({center:[lon,lat],zoom:17});$('#cMsg').textContent='Marcado: '+fmtLL(lat,lon)};
+ $('#gRe').onclick=()=>{try{if(watchId!=null)navigator.geolocation.clearWatch(watchId)}catch(e){}S.gpsErr=null;gpsStart();compassStart();gpsChip()};
+ $('#gCmp').onclick=()=>{compassStart();$('#cMsg').textContent='Bússola solicitada. Gire o aparelho em “8” se a direção parecer errada.'};
+ $('#gSim').onclick=()=>{simToggle(!S.gpsSim);if(S.gpsSim){S.follow=true;$('#fabLoc').classList.add('on')}renderMore()}}
+
+let pinMk=null;
+function dropPin(ll){if(!pinMk){const el=document.createElement('div');el.className='pin';pinMk=new maplibregl.Marker({element:el})}pinMk.setLngLat(ll).addTo(map)}
+map.on('click',e=>{const f=map.queryRenderedFeatures(e.point,{layers:['rip-f']});if(f.length){openPoint(f[0].properties.id);return}
+ dropPin([e.lngLat.lng,e.lngLat.lat]);const ll=e.lngLat;const dd=S.gps?' · '+fmtDist(dist([S.gps.lon,S.gps.lat],[ll.lng,ll.lat]))+' de você':'';
+ S.panel='coord';sheet.classList.add('open');document.querySelectorAll('#nav button').forEach(b=>b.classList.remove('act'));
+ setSheet('Coordenada consultada',`<dl class="kv"><dt>Decimal</dt><dd>${fmtLL(ll.lat,ll.lng)}</dd><dt>DMS</dt><dd>${dms(ll.lat,'N','S')} ${dms(ll.lng,'E','W')}</dd><dt>Distância</dt><dd>${S.gps?fmtDist(dist([S.gps.lon,S.gps.lat],[ll.lng,ll.lat])):'GPS indisponível'}</dd></dl><button class="btn ghost" id="cCp">Copiar coordenada</button><p class="note" id="cpMsg"></p>`);
+ $('#cCp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(fmtLL(ll.lat,ll.lng)).then(()=>$('#cpMsg').textContent='Copiado.',()=>$('#cpMsg').textContent='Não foi possível copiar; anote: '+fmtLL(ll.lat,ll.lng))};layout()});
+map.on('mouseenter','rip-f',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','rip-f',()=>map.getCanvas().style.cursor='');
+
+/* ===================== LAYOUT ===================== */
+function layout(){const top=$('#top').offsetHeight;const w=$('#warn');w.style.top=top+'px';const wh=w.hidden?0:w.offsetHeight;
+ $('#demoTag').style.top=(top+wh+8)+'px';$('#envNote').style.top=Math.max(top+wh+60,innerHeight*.35)+'px';
+ const nav=$('#nav').offsetHeight;sheet.style.bottom=nav+'px';
+ const wide=innerWidth>=760;const sh=sheet.classList.contains('open')&&!wide?sheet.offsetHeight:0;
+ $('#fabs').style.bottom=(nav+sh+14)+'px';$('#coord').style.bottom=(nav+sh+10)+'px';$('#attr').style.bottom=(nav+sh+40)+'px';$('#attr').style.display=sh?'none':''}
+addEventListener('resize',layout);new ResizeObserver(layout).observe(sheet);layout();
+
+gpsStart();
+updateImgChip();gpsChip();
+})();
+</script>
+
+</body></html>
