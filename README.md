@@ -8,6 +8,7 @@
 | Sentinel-2 L2A (Copernicus) | 10 m | ≈5 dias (S2A/B/C) | STAC + tiles do Microsoft Planetary Computer (busca a cena mais recente sobre a praia escolhida, com % de nuvens) | Não | **Melhor imagem recente gratuita.** Às vezes mostra plumas de sedimento e lacunas na espuma; não resolve canais estreitos |
 | Sentinel-1 RTC (radar) | 10 m | ≈6–12 dias | STAC + tiles do Planetary Computer (VV) | Não | Atravessa nuvens; mostra rugosidade da superfície. Precisa de interpretação |
 | Landsat 8/9 C2 L2 | 30 m | ≈8 dias | STAC + tiles do Planetary Computer | Não | Só contexto: resolução grossa demais |
+| NOAA GOES-East (GOES-19) via NASA GIBS | 0,5–2 km | ≈10 min | Tiles WMTS; camada, matriz e horário mais recente lidos do WMTSCapabilities; o app recarrega a cada 10 min | Não | **Só nuvens e condições gerais** |
 | NASA GIBS (MODIS / VIIRS) | 250–375 m | Diário, quase tempo real | Tiles WMTS por data | Não | Só nuvens e contexto regional do dia |
 | Copernicus Data Space / Sentinel Hub | 10 m (S2) | ≈5 dias | WMS preparado no app | **Sim**: Instance ID gratuito | Alternativa oficial ao Planetary Computer |
 | OpenStreetMap | — | contínua | Tiles | Não | Mapa convencional |
